@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -71,7 +72,8 @@ namespace ColorControl.Services.LG
             Series2022,
             Series2023,
             Series2024,
-            Series2025
+            Series2025,
+            Series2026
         }
 
         protected static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
@@ -560,25 +562,35 @@ namespace ColorControl.Services.LG
             }
         }
 
+        private static bool Is2026Oled(string model)
+        {
+            // 2016 models have a single regional suffix (55C6P), whereas 2026
+            // models have three characters (55C6AUA). Exclude the service code.
+            var code = model.Split('.', '-')[0];
+            if (Regex.IsMatch(code, @"^(55|65|77)[BCG]6[A-Z0-9]{3}$"))
+            {
+                return true;
+            }
+
+            // These sizes and the W6 series have no 2016 counterpart.
+            return Regex.IsMatch(code, @"^((42|48|83|97)[BCG]|(77|83)W)6([A-Z0-9]{3})?$");
+        }
+
         private void SetModelYear()
         {
-            if (ModelName == null || ModelName.Contains("OLED") != true)
+            var oledIndex = ModelName?.IndexOf("OLED", StringComparison.OrdinalIgnoreCase) ?? -1;
+            if (oledIndex < 0)
             {
                 Year = ModelYear.None;
                 return;
             }
 
-            var normalized = ModelName.Replace("OLED", "").Replace(" ", "");
-
-            if (normalized.Length > 3)
-            {
-                normalized = normalized.Substring(3);
-            }
-
-            var suffix = normalized.First();
+            var model = ModelName.Substring(oledIndex + 4).Trim().Replace(" ", "").ToUpperInvariant();
+            var suffix = model.Length > 3 ? model[3] : model.FirstOrDefault();
 
             Year = suffix switch
             {
+                '6' when Is2026Oled(model) => ModelYear.Series2026,
                 '6' => ModelYear.SeriesPre2018,
                 '7' => ModelYear.SeriesPre2018,
                 '8' => ModelYear.Series2018,
